@@ -1,7 +1,13 @@
 import React, { useRef, useImperativeHandle, forwardRef, useMemo } from "react";
 import { StyleSheet, View, Text } from "react-native";
 import { CONFIG } from "../../constants/config";
-import { COLORS, FONT_SIZES, FONT_WEIGHTS, EMOJI_SIZES, SPACING } from "../../constants/theme";
+import {
+  COLORS,
+  FONT_SIZES,
+  FONT_WEIGHTS,
+  EMOJI_SIZES,
+  SPACING,
+} from "../../constants/theme";
 import { makeCircleGeoJSON } from "../../utils/geo";
 import type { Coordinates } from "../../types/location";
 
@@ -11,7 +17,7 @@ export interface MapViewRef {
 
 interface MapViewProps {
   center: Coordinates | null;
-  onLongPress?: (coords: Coordinates) => void;
+  onPress?: (coords: Coordinates) => void;
   onRegionChange?: (coords: Coordinates) => void;
   radiusCenter?: Coordinates | null;
   radiusMeters?: number;
@@ -28,7 +34,10 @@ try {
 }
 
 export const AppMapView = forwardRef<MapViewRef, MapViewProps>(
-  function AppMapView({ center, onLongPress, radiusCenter, radiusMeters, children }, ref) {
+  function AppMapView(
+    { center, onPress, radiusCenter, radiusMeters, children },
+    ref,
+  ) {
     const cameraRef = useRef<any>(null);
 
     useImperativeHandle(ref, () => ({
@@ -67,7 +76,14 @@ export const AppMapView = forwardRef<MapViewRef, MapViewProps>(
       );
     }
 
-    const { default: MapboxGL, Camera, MapView: RNMapView, ShapeSource, FillLayer, LineLayer } = Mapbox;
+    const {
+      default: MapboxGL,
+      Camera,
+      MapView: RNMapView,
+      ShapeSource,
+      FillLayer,
+      LineLayer,
+    } = Mapbox;
 
     return (
       <RNMapView
@@ -77,10 +93,11 @@ export const AppMapView = forwardRef<MapViewRef, MapViewProps>(
         attributionEnabled={false}
         compassEnabled
         compassViewPosition={3}
-        onLongPress={(feature: any) => {
-          if (onLongPress && feature.geometry?.type === "Point") {
+        scaleBarPosition={{ bottom: 16, left: 16 }}
+        onPress={(feature: any) => {
+          if (onPress && feature.geometry?.type === "Point") {
             const [lng, lat] = feature.geometry.coordinates;
-            onLongPress({ lat, lng });
+            onPress({ lat, lng });
           }
         }}
       >
@@ -123,7 +140,7 @@ export const AppMapView = forwardRef<MapViewRef, MapViewProps>(
         {children}
       </RNMapView>
     );
-  }
+  },
 );
 
 const styles = StyleSheet.create({

@@ -40,6 +40,11 @@ function formatRadius(meters: number): string {
   return `${(meters / 1000).toFixed(1).replace(/\.0$/, "")} km`;
 }
 
+// zoom 14 ≈ 1 km radius; each doubling of radius steps down by 1
+function getZoomForRadius(radiusMeters: number): number {
+  return Math.max(10, 14 - Math.log2(radiusMeters / 1000));
+}
+
 export default function MainMapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -66,9 +71,16 @@ export default function MainMapScreen() {
   React.useEffect(() => {
     if (userLocation && !hasFlownToUser.current) {
       hasFlownToUser.current = true;
-      mapRef.current?.flyTo(userLocation);
+      mapRef.current?.flyTo(userLocation, getZoomForRadius(searchRadius));
     }
   }, [userLocation]);
+
+  // Zoom to fit the radius circle whenever the radius changes
+  React.useEffect(() => {
+    if (activeLocation) {
+      mapRef.current?.flyTo(activeLocation, getZoomForRadius(searchRadius));
+    }
+  }, [searchRadius]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeLocation = droppedPin ?? userLocation;
   const { suggestions, loading: searchLoading, hasSearched, clearSuggestions } = useLocationSearch(searchQuery, activeLocation);
@@ -109,10 +121,10 @@ export default function MainMapScreen() {
     setIsRolling(false);
   }, [activeLocation, rollAndSearch, clear, setIsRolling]);
 
-  const handleLongPress = useCallback((coords: Coordinates) => {
+  const handleMapPress = useCallback((coords: Coordinates) => {
     setPendingPin(coords);
-    mapRef.current?.flyTo(coords);
-  }, []);
+    mapRef.current?.flyTo(coords, getZoomForRadius(searchRadius));
+  }, [searchRadius]);
 
   // User confirms the pending pin → promote to active dropped pin
   const handleConfirmPin = useCallback(() => {
@@ -131,9 +143,9 @@ export default function MainMapScreen() {
   const handleResetToGPS = useCallback(() => {
     setDroppedPin(null);
     if (userLocation) {
-      mapRef.current?.flyTo(userLocation);
+      mapRef.current?.flyTo(userLocation, getZoomForRadius(searchRadius));
     }
-  }, [userLocation]);
+  }, [userLocation, searchRadius]);
 
   const handleSelectRadius = useCallback((value: number) => {
     setSearchRadius(value);
@@ -168,9 +180,9 @@ export default function MainMapScreen() {
   const handleSelectSuggestion = useCallback((suggestion: GeocodingSuggestion) => {
     setSearchQuery(suggestion.placeName);
     setDroppedPin(suggestion.coordinates);
-    mapRef.current?.flyTo(suggestion.coordinates, 14);
+    mapRef.current?.flyTo(suggestion.coordinates, getZoomForRadius(searchRadius));
     clearSuggestions();
-  }, [clearSuggestions]);
+  }, [clearSuggestions, searchRadius]);
 
   const handleSearchClear = useCallback(() => {
     setSearchQuery("");
@@ -185,15 +197,17 @@ export default function MainMapScreen() {
       <AppMapView
         ref={mapRef}
         center={userLocation}
-        onLongPress={handleLongPress}
+        onPress={handleMapPress}
         radiusCenter={activeLocation}
         radiusMeters={searchRadius}
       >
         {/* User GPS location */}
         {userLocation && <UserLocationMarker coordinates={userLocation} />}
 
-        {/* Confirmed custom pin */}
-        {droppedPin && <DroppedPinMarker coordinates={droppedPin} />}
+        {/* Pending or confirmed custom pin */}
+        {(pendingPin ?? droppedPin) && (
+          <DroppedPinMarker coordinates={(pendingPin ?? droppedPin)!} />
+        )}
 
         {/* Restaurant markers */}
         {restaurants.map((restaurant, index) => (
@@ -227,6 +241,18 @@ export default function MainMapScreen() {
               />
             </View>
           </View>
+          {droppedPin && (
+            <AnimatedView
+              from={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", damping: 14, stiffness: 260 }}
+            >
+              <Pressable onPress={handleResetToGPS} style={styles.gpsButton} hitSlop={8}>
+                <Text style={styles.gpsButtonEmoji}>{"\ud83d\udccd"}</Text>
+                <Text style={styles.gpsButtonLabel}>GPS</Text>
+              </Pressable>
+            </AnimatedView>
+          )}
           <Pressable
             onPress={() => router.push("/(main)/preferences")}
             style={styles.settingsButton}
@@ -235,21 +261,6 @@ export default function MainMapScreen() {
             <Text style={styles.settingsEmoji}>{"\u2699\ufe0f"}</Text>
           </Pressable>
         </View>
-
-        {/* Custom location badge */}
-        {droppedPin && (
-          <AnimatedView
-            from={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", damping: 15, stiffness: 250 }}
-            style={styles.customLocationBadge}
-          >
-            <Text style={styles.customLocationText}>{"\ud83d\udccd"} Custom location</Text>
-            <Pressable onPress={handleResetToGPS} style={styles.resetButton} hitSlop={8}>
-              <Text style={styles.resetButtonText}>{"\u00d7"} Use GPS</Text>
-            </Pressable>
-          </AnimatedView>
-        )}
 
         {/* Radius chips */}
         <ScrollView
@@ -454,33 +465,28 @@ const styles = StyleSheet.create({
   settingsEmoji: {
     fontSize: 20,
   },
-  customLocationBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  gpsButton: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.full,
     backgroundColor: COLORS.surface,
-    borderRadius: RADII.full,
-    paddingVertical: SPACING.xs,
-    paddingHorizontal: SPACING.md,
-    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
     borderColor: COLORS.accent,
-    ...SHADOWS.sm,
+    ...SHADOWS.md,
   },
-  customLocationText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: FONT_WEIGHTS.semibold,
+  gpsButtonEmoji: {
+    fontSize: 18,
+    textAlign: "center",
+    lineHeight: 22,
+  },
+  gpsButtonLabel: {
+    fontSize: 9,
+    fontWeight: FONT_WEIGHTS.bold,
     color: COLORS.accent,
-  },
-  resetButton: {
-    paddingVertical: 2,
-    paddingHorizontal: SPACING.sm,
-    backgroundColor: COLORS.backgroundDark,
-    borderRadius: RADII.full,
-  },
-  resetButtonText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: FONT_WEIGHTS.semibold,
-    color: COLORS.textSecondary,
+    textAlign: "center",
+    lineHeight: 11,
   },
   radiusRow: {
     flexDirection: "row",

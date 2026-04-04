@@ -31,7 +31,7 @@ export function PinDropOverlay({
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
         <Pressable onPress={onUseLocation} style={styles.useButton}>
-          <Text style={styles.useText}>Search Here</Text>
+          <Text style={styles.useText}>Set Location</Text>
         </Pressable>
       </View>
     </AnimatedView>
